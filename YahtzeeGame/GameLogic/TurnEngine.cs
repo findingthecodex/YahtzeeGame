@@ -18,19 +18,26 @@ public static class TurnEngine
     //     return third;
     // }
     
-    // VG nivå
+    // VG nivå – ren logik utan sidoeffekter
     public static DiceRoll PlayTurn()
     {
-        var first = DiceRoller.Roll(5);
-        Console.WriteLine($"Roll 1: {string.Join(", ", first.Dice)}");
-
+        var first  = DiceRoller.Roll(5);
         var second = Reroll(first);
-        Console.WriteLine($"Roll 2: {string.Join(", ", second.Dice)}");
-
-        var third = Reroll(second);
-        Console.WriteLine($"Roll 3: {string.Join(", ", third.Dice)}");
-
+        var third  = Reroll(second);
         return third;
+    }
+
+    // Returnerar alla rullar som en lazy sekvens (yield return / lat evaluering)
+    public static IEnumerable<DiceRoll> PlayTurnSteps()
+    {
+        var roll = DiceRoller.Roll(5);
+        yield return roll;
+
+        roll = Reroll(roll);
+        yield return roll;
+
+        roll = Reroll(roll);
+        yield return roll;
     }
     
     private static DiceRoll Reroll(DiceRoll roll)
@@ -51,9 +58,30 @@ public static class TurnEngine
 
     private static ImmutableList<Die> DecideKeep(DiceRoll roll)
     {
-        // Enkel strategi:
-        // Behåll tärningar >= 4
+        // Strategi: prioritera grupper (Yahtzee > 4-lika > fullhus > 3-lika > par > höga)
+        var groups = roll.Dice
+            .GroupBy(d => d.Pip)
+            .OrderByDescending(g => g.Count())
+            .ThenByDescending(g => (int)g.Key)
+            .ToList();
 
+        var best = groups.First();
+
+        // Om vi har 3-lika eller mer – behåll hela gruppen + eventuellt par (fullhus)
+        if (best.Count() >= 3)
+        {
+            var kept = best.ToImmutableList();
+            var second = groups.Skip(1).FirstOrDefault();
+            if (second?.Count() >= 2)
+                kept = kept.AddRange(second);
+            return kept;
+        }
+
+        // Par: behåll paret
+        if (best.Count() == 2)
+            return best.ToImmutableList();
+
+        // Ingen grupp – behåll tärningar >= 4
         return roll.Dice
             .Where(d => (int)d.Pip >= 4)
             .ToImmutableList();
